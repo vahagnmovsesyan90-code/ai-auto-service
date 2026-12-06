@@ -71,7 +71,9 @@ assert c.post("/chat", json={"messages": [{"role": "user", "content": "արգե�
 db._ready.clear()                                        # նոր կապ՝ տվյալները մնացել են բազայում
 assert queries.get_garage(3).services[2].price == 13000
 db.reset()
-assert queries.get_garage(3).services[2].price == 14000  # reset-ը վերադարձնում է սկզբնականը
+assert queries.all_garages() == []                       # reset-ից հետո բազան դատարկ է. հավելվածն ինքը ոչինչ չի լցնում
+testdb.seed(db.DATABASE_URL)
+assert queries.get_garage(3).services[2].price == 14000  # թեստային տվյալները նորից սկզբնական վիճակում են
 print("Բազայի թեստերն անցան ✓")
 
 
@@ -693,7 +695,7 @@ CREATE TABLE requests (id INTEGER PRIMARY KEY, created_at TEXT NOT NULL DEFAULT 
   message TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT 'new' CHECK (status IN ('new','done')));
 INSERT INTO requests(id,created_at,name,phone,garage_id,status) VALUES (1,'2025-01-02 03:04:05','Հին մշակված','+374 1',7,'done'),(2,'2025-01-03 00:00:00','Հին նոր','+374 2',7,'new');""")
 oc.commit(); oc.close()
-import_url = testdb.create()                                   # առանձին դատարկ բազա ներմուծման համար
+import_url = testdb.create(sample=False)                                   # առանձին դատարկ բազա ներմուծման համար
 db.close(); db.DATABASE_URL = os.environ["DATABASE_URL"] = import_url
 counts = db.import_sqlite(old_path)
 assert counts == {"services": 1, "garages": 1, "garage_services": 1, "requests": 2}, counts

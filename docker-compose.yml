@@ -23,7 +23,7 @@ services:
   app:
     build: .
     restart: unless-stopped
-    env_file: .env                # ADMIN_PASSWORD, SECRET_KEY, ANTHROPIC_API_KEY, SEED_SAMPLE ...
+    env_file: .env                # ADMIN_PASSWORD, SECRET_KEY, ANTHROPIC_API_KEY ...
     environment:
       DATABASE_URL: postgresql://autoservice:autoservice@db:5432/autoservice   # .env-ի արժեքից գերակա է
     ports:

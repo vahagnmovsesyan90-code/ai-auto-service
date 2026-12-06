@@ -1,4 +1,4 @@
-"""Փուլ 1. Ավտոսերվիսի տվյալները (մոդելներ + նմուշային տվյալներ)."""
+"""Ավտոսերվիսի մոդելները։ Տվյալները (գարաժներ, ծառայություններ, գներ) միայն բազայում են։"""
 from dataclasses import dataclass, field
 from datetime import time
 
@@ -36,58 +36,3 @@ class Garage:
     hours: dict[int, tuple[time, time]] = field(default_factory=dict)
     # service_id -> GarageService
     services: dict[int, GarageService] = field(default_factory=dict)
-
-
-def _week(open_t: time, close_t: time, days=range(7)):
-    return {d: (open_t, close_t) for d in days}
-
-
-SERVICES = [
-    Service(1, "Յուղի և ֆիլտրի փոխարինում", "Սպասարկում",
-            ("յուղ", "ֆիլտր", "սպասարկում"), "Յուղը փոխելու ժամանակն է"),
-    Service(2, "Արգելակային կոլոդկաների փոխարինում", "Արգելակներ",
-            ("արգելակ", "կոլոդկա", "ճռռոց", "ձայն"), "Արգելակելիս ճռռոց է լսվում"),
-    Service(3, "Անվադողերի փոխարինում և հավասարակշռում", "Անվադողեր",
-            ("անվադող", "դող", "անիվ", "ակ", "պագրիշկա", "pagrishka", "шина", "колесо", "резина", "թրթռ"),   # հոմանիշներ, նաև խոսակցական/ռուսերեն
-            "Անիվները թրթռում են արագության վրա"),
-    Service(4, "Համակարգչային ախտորոշում", "Էլեկտրոնիկա",
-            ("check engine", "լամպ", "ախտորոշ", "սկաներ", "վառվ"), "Check engine լամպը վառվում է"),
-    Service(5, "Կախոցի ստուգում", "Կախոց",
-            ("կախոց", "թակոց", "ամորտիզատոր"), "Փոսերի վրա թակոց է լսվում"),
-    Service(6, "Օդորակիչի լիցքավորում", "Կլիմա",
-            ("օդորակիչ", "ֆրեոն", "չի սառեցնում"), "Օդորակիչը չի սառեցնում"),
-]
-
-GARAGES = [
-    Garage(
-        1, "AutoPro Երևան", "Արշակունյաց 12", "+374 10 000001",
-        hours=_week(time(9), time(18), range(0, 6)),  # Երկ–Շբթ
-        services={
-            1: GarageService(1, 8000, 45),
-            2: GarageService(2, 15000, 90),
-            3: GarageService(3, 6000, 40),
-            4: GarageService(4, 5000, 30),
-        },
-    ),
-    Garage(
-        2, "Garage Kentron", "Տերյան 40", "+374 10 000002",
-        hours=_week(time(10), time(19), range(0, 5)),  # Երկ–Ուրբ
-        services={
-            1: GarageService(1, 7000, 45),
-            2: GarageService(2, 18000, 100),
-            4: GarageService(4, 4000, 30),
-            5: GarageService(5, 12000, 60),
-            6: GarageService(6, 10000, 60),
-        },
-    ),
-    Garage(
-        3, "Speed Service", "Բաղրամյան 88", "+374 10 000003",
-        hours=_week(time(8), time(20)),  # ամեն օր
-        services={
-            1: GarageService(1, 9000, 40),
-            2: GarageService(2, 14000, 80),
-            3: GarageService(3, 5000, 35),
-            5: GarageService(5, 11000, 60),
-        },
-    ),
-]

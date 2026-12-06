@@ -6,7 +6,7 @@ import testdb
 PORT = 8770
 tmp = tempfile.mkdtemp()
 env = {k: v for k, v in os.environ.items() if k != "ANTHROPIC_API_KEY"}
-env.update(ADMIN_PASSWORD="pw", DATABASE_URL=testdb.create(), SEED_SAMPLE="1", REQUEST_RATE_LIMIT="20")   # թեստը 5/րոպեից շատ հայտ է թողնում
+env.update(ADMIN_PASSWORD="pw", DATABASE_URL=testdb.create(), REQUEST_RATE_LIMIT="20")   # թեստը 5/րոպեից շատ հայտ է թողնում
 os.makedirs("shots", exist_ok=True)
 server = subprocess.Popen([sys.executable, "-m", "uvicorn", "api:app", "--port", str(PORT)], env=env,
                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, cwd=os.path.dirname(os.path.abspath(__file__)))

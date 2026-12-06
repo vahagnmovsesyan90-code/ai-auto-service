@@ -1,7 +1,7 @@
 """PostgreSQL տվյալների բազա (psycopg 3, connection pool).
 Կապը՝ DATABASE_URL փոփոխականով (լռելյայն՝ docker-compose-ի տեղական բազան)։
 Հրամաններ՝
-  python db.py reset                      # ջնջել աղյուսակները և նորից լցնել նմուշային տվյալներով
+  python db.py reset                      # ջնջել աղյուսակները և նորից ստեղծել դատարկ
   python db.py set-price ԳԱՐԱԺ ԾԱՌԱՅՈՒԹՅՈՒՆ ԳԻՆ   # օր.՝ python db.py set-price 3 2 13000
   python db.py show                       # ցույց տալ գները
   python db.py import-sqlite ՖԱՅԼ         # հին SQLite բազայի տվյալները տեղափոխել դատարկ Postgres-ի մեջ
@@ -13,8 +13,6 @@ import psycopg
 from psycopg.rows import dict_row
 from psycopg.types.datetime import TimestamptzLoader
 from psycopg_pool import ConnectionPool
-
-from data import GARAGES, SERVICES
 
 DEFAULT_URL = "postgresql://autoservice:autoservice@127.0.0.1:5433/autoservice"
 DATABASE_URL = os.getenv("DATABASE_URL", DEFAULT_URL)
@@ -162,36 +160,18 @@ def _ensure_schema() -> None:
     with _get_pool().connection() as conn:
         conn.execute(SCHEMA)
         _migrate(conn)
-        if (os.getenv("SEED_SAMPLE", "1") == "1"
-                and conn.execute("SELECT COUNT(*) AS n FROM services").fetchone()["n"] == 0):
-            seed(conn)
     _ready.add(DATABASE_URL)
 
 
 def connect():
     """Կապ pool-ից, `with connect() as c:` ձևով. ելքին commit է անում (սխալի դեպքում՝ rollback)։
-    Առաջին անգամ ստեղծում է աղյուսակները և լցնում նմուշային տվյալները։"""
+    Առաջին անգամ ստեղծում է աղյուսակները (դատարկ. տվյալները ավելացվում են ադմին պանելից)։"""
     _ensure_schema()
     return _get_pool().connection()
 
 
-def seed(conn: psycopg.Connection) -> None:
-    for s in SERVICES:
-        conn.execute("INSERT INTO services(id,name,category,keywords,sample_question) VALUES (%s,%s,%s,%s,%s)",
-                     (s.id, s.name, s.category, ",".join(s.keywords), s.sample_question))
-    for g in GARAGES:
-        conn.execute("INSERT INTO garages(id,name,address,phone) VALUES (%s,%s,%s,%s)", (g.id, g.name, g.address, g.phone))
-        for day, (o, c) in g.hours.items():
-            conn.execute("INSERT INTO working_hours VALUES (%s,%s,%s,%s)",
-                         (g.id, day, f"{o:%H:%M}", f"{c:%H:%M}"))
-        for gs in g.services.values():
-            conn.execute("INSERT INTO garage_services VALUES (%s,%s,%s,%s)",
-                         (g.id, gs.service_id, gs.price, gs.duration_min))
-    _fix_sequences(conn)
-
-
 def reset() -> None:
-    """Ջնջում է բոլոր աղյուսակները և նորից ստեղծում (SEED_SAMPLE=1-ի դեպքում՝ նմուշային տվյալներով)։"""
+    """Ջնջում է բոլոր աղյուսակները և նորից ստեղծում դատարկ։"""
     with _get_pool().connection() as conn:
         conn.execute("DROP TABLE IF EXISTS " + ", ".join(TABLES) + " CASCADE")
     _ready.discard(DATABASE_URL)
@@ -214,7 +194,6 @@ def import_sqlite(path: str) -> dict[str, int]:
     src = sqlite3.connect(path)
     src.row_factory = sqlite3.Row
     old_tables = {r[0] for r in src.execute("SELECT name FROM sqlite_master WHERE type='table'")}
-    os.environ["SEED_SAMPLE"] = "0"           # ներմուծվող բազան չպետք է նախապես լցվի նմուշով
     _ensure_schema()
     counts: dict[str, int] = {}
     with _get_pool().connection() as conn:
