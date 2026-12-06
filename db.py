@@ -85,7 +85,8 @@ CREATE TABLE IF NOT EXISTS garages (
     password_hash TEXT,
     telegram_chat_id BIGINT,
     lat DOUBLE PRECISION,                       -- հաստատված կետ քարտեզի վրա
-    lng DOUBLE PRECISION
+    lng DOUBLE PRECISION,
+    active BOOLEAN NOT NULL DEFAULT TRUE        -- FALSE՝ անջատված է. վարորդներին չի երևում
 );
 CREATE UNIQUE INDEX IF NOT EXISTS ux_garages_login ON garages(login) WHERE login IS NOT NULL;
 CREATE TABLE IF NOT EXISTS link_codes (          -- Telegram կապի մեկանգամյա կոդեր (վավեր 1 ժամ)
@@ -144,6 +145,7 @@ def _migrate(conn: psycopg.Connection) -> None:
     for name, decl in (("login", "TEXT"), ("password_hash", "TEXT"), ("telegram_chat_id", "BIGINT"),
                        ("lat", "DOUBLE PRECISION"), ("lng", "DOUBLE PRECISION")):
         conn.execute(f"ALTER TABLE garages ADD COLUMN IF NOT EXISTS {name} {decl}")
+    conn.execute("ALTER TABLE garages ADD COLUMN IF NOT EXISTS active BOOLEAN NOT NULL DEFAULT TRUE")
     conn.execute("ALTER TABLE requests ADD COLUMN IF NOT EXISTS review_token TEXT")
     conn.execute("ALTER TABLE services ADD COLUMN IF NOT EXISTS sample_question TEXT NOT NULL DEFAULT ''")
 

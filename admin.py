@@ -44,6 +44,10 @@ class AccountIn(BaseModel):
     password: str = Field(min_length=8, max_length=100)
 
 
+class ActiveIn(BaseModel):
+    active: bool
+
+
 class ServiceIn(BaseModel):
     name: str = Field(min_length=1, max_length=150)
     category: str = Field(default="Այլ", max_length=60)
@@ -114,14 +118,14 @@ def login(body: Login, request: Request):
 def data(user: Identity = Depends(require_user)):
     """Ադմինին՝ ամեն ինչ. գարաժին՝ միայն իր գարաժը և իր հայտերը։"""
     accounts = q.garage_accounts()
-    garages = [g for g in q.all_garages() if user.role == "admin" or g.id == user.garage_id]
+    garages = [g for g in q.all_garages(include_inactive=True) if user.role == "admin" or g.id == user.garage_id]
     return {
         "role": user.role,
         "services": [{"id": s.id, "name": s.name, "category": s.category,
                       "keywords": list(s.keywords), "sample_question": s.sample_question} for s in q.all_services()],
         "garages": [{
             "id": g.id, "name": g.name, "address": g.address, "phone": g.phone, "lat": g.lat, "lng": g.lng,
-            "login": accounts[g.id]["login"], "telegram_linked": accounts[g.id]["telegram_linked"],
+            "active": g.active, "login": accounts[g.id]["login"], "telegram_linked": accounts[g.id]["telegram_linked"],
             "hours": [{"weekday": d, "open": f"{o:%H:%M}", "close": f"{c:%H:%M}"}
                       for d, (o, c) in sorted(g.hours.items())],
             "services": [{"service_id": gs.service_id, "price": gs.price,
@@ -144,6 +148,14 @@ def create_garage(body: GarageIn, user: Identity = Depends(require_user)):
 def update_garage(garage_id: int, body: GarageIn, user: Identity = Depends(require_user)):
     need_garage(user, garage_id)
     found(q.update_garage(garage_id, body.name, body.address, body.phone), "Գարաժը")
+    return {"ok": True}
+
+
+@router.put("/garages/{garage_id}/active")
+def set_active(garage_id: int, body: ActiveIn, user: Identity = Depends(require_user)):
+    """Անջատված գարաժը չի երևում վարորդներին (chat, որոնում, ցանկ, գարաժի էջ). տվյալները մնում են։ Միայն գլխավոր ադմինը։"""
+    need_admin(user)
+    found(q.set_garage_active(garage_id, body.active), "Գարաժը")
     return {"ok": True}
 
 
@@ -247,7 +259,7 @@ def _link_info(code: str) -> dict:
 def garage_link(garage_id: int, user: Identity = Depends(require_user)):
     need_garage(user, garage_id)
     _need_telegram()
-    found(q.get_garage(garage_id) is not None, "Գարաժը")
+    found(q.get_garage(garage_id, include_inactive=True) is not None, "Գարաժը")
     return _link_info(q.create_link_code("garage", garage_id))
 
 
@@ -346,7 +358,7 @@ def reviews(user: Identity = Depends(require_user)):
     ratings = q.garage_ratings()
     return {
         "ratings": [{"garage_id": g.id, "name": g.name, **q.rating_of(ratings, g.id)}
-                    for g in q.all_garages() if gid is None or g.id == gid],
+                    for g in q.all_garages(include_inactive=True) if gid is None or g.id == gid],
         "reviews": q.admin_reviews(gid, is_admin=user.role == "admin"),
     }
 

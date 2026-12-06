@@ -493,7 +493,7 @@ function garagesList(){
     <td><a href="#" class="gname" data-g="${x.id}"><span class="avatar sq ${isOpen?"acc":""}">${ini}</span><strong>${esc(x.name)}</strong></a></td>
     <td class="note">${x.address?esc(x.address):`<span style="color:var(--dim)">—</span>`}</td>
     <td class="num" style="white-space:nowrap">${x.phone?esc(x.phone):`<span style="color:var(--dim)">—</span>`}</td>
-    <td><span class="two">${isOpen?`<span class="pill ok">Բաց է</span>`:`<span class="pill">Փակ է</span>`}${x.lat==null?`<small class="warn">Կետը չկա</small>`:""}</span></td>
+    <td><span class="two">${!x.active?`<span class="pill bad">Անջատված է</span>`:isOpen?`<span class="pill ok">Բաց է</span>`:`<span class="pill">Փակ է</span>`}${x.lat==null?`<small class="warn">Կետը չկա</small>`:""}</span></td>
     <td class="num">${x.services.length}</td>
     <td class="num">${n?`<strong>${n}</strong>`:"0"}</td>
     <td class="num">${r&&r.avg?`<span class="stars one">${ICO.star}</span>${r.avg.toFixed(1)}`:`<span style="color:var(--dim)">—</span>`}</td>
@@ -503,7 +503,7 @@ function garagesList(){
     return `<button class="gcard" data-g="${x.id}" data-gid="${x.id}" data-q="${esc((x.name+" "+x.address+" "+x.phone).toLowerCase())}"${gq&&!(x.name+" "+x.address+" "+x.phone).toLowerCase().includes(gq)?" hidden":""}>
     <span class="avatar sq ${isOpen?"acc":""}">${ini}</span>
     <span class="gc-body"><strong>${esc(x.name)}</strong><span class="note">${[x.address,x.services.length+" ծառայ.",n+" հայտ"].filter(Boolean).map(esc).join(" · ")}</span>
-    <span class="row" style="gap:6px">${isOpen?`<span class="pill ok">Բաց է</span>`:`<span class="pill">Փակ է</span>`}${x.lat==null?`<span class="pill warn plain">Կետը չկա</span>`:""}${r&&r.avg?`<span class="note"><span class="stars one">${ICO.star}</span>${r.avg.toFixed(1)}</span>`:""}</span></span>
+    <span class="row" style="gap:6px">${!x.active?`<span class="pill bad">Անջատված է</span>`:isOpen?`<span class="pill ok">Բաց է</span>`:`<span class="pill">Փակ է</span>`}${x.lat==null?`<span class="pill warn plain">Կետը չկա</span>`:""}${r&&r.avg?`<span class="note"><span class="stars one">${ICO.star}</span>${r.avg.toFixed(1)}</span>`:""}</span></span>
     ${ICO.next}</button>`};
   return `<div class="ph"><div><h2>Գարաժներ</h2><p class="sub">Ընտրեք գարաժը ցանկից՝ տվյալները, ծառայությունները և ժամերը խմբագրելու համար։</p></div>
   <button class="btn primary" id="addG">${ICO.plus}Նոր գարաժ</button></div>
@@ -521,8 +521,8 @@ function garageEdit(g,adm){
   const nSvc=g.services.length,ini=esc((g.name.trim()[0]||"Գ").toUpperCase()),isOpen=openNow(g),today=yerevanNow().wd;
   let h=adm?`<nav class="crumbs" aria-label="Ուղի"><a href="#" class="home" data-home="1" aria-label="Գլխավոր էջ" title="Գլխավոր էջ">${ICO.home}</a><span class="sep" aria-hidden="true">/</span><a href="#" data-back="1">Գարաժներ</a><span class="sep" aria-hidden="true">/</span><b aria-current="page">${esc(g.name)}</b></nav>`
     :`<div class="ph"><div><h2>Իմ գարաժը</h2><p class="sub">Գները պահպանվում են փոփոխելուն պես, ժամերը՝ «Պահպանել ժամերը» կոճակով։</p></div></div>`;
-  h+=`<div class="ghead"><div class="gl"><span class="gavatar" aria-hidden="true">${ini}</span><div><h3>${esc(g.name)}</h3><div class="meta"><span>ID ${g.id}</span><span>·</span>${isOpen?`<span class="pill ok">Բաց է հիմա</span>`:`<span class="pill">Փակ է</span>`}${g.lat!=null?`<span class="pill ok">Կետը հաստատված է</span>`:`<span class="pill warn">Կետը հաստատված չէ</span>`}${adm?(g.login?`<span class="pill ok plain">Մուտք՝ ${esc(g.login)}</span>`:`<span class="pill plain">Առանց մուտքի</span>`):""}</div></div></div>
-  <div class="row"><a class="btn" href="/catalog/${g.id}" target="_blank" rel="noopener">${ICO.ext}Դիտել կայքում</a>${adm?`<button class="btn danger" id="delG">Ջնջել գարաժը</button>`:""}</div></div>
+  h+=`<div class="ghead"><div class="gl"><span class="gavatar" aria-hidden="true">${ini}</span><div><h3>${esc(g.name)}</h3><div class="meta"><span>ID ${g.id}</span><span>·</span>${!g.active?`<span class="pill bad" title="Վարորդները այս գարաժը չեն տեսնում">Անջատված է</span>`:""}${isOpen?`<span class="pill ok">Բաց է հիմա</span>`:`<span class="pill">Փակ է</span>`}${g.lat!=null?`<span class="pill ok">Կետը հաստատված է</span>`:`<span class="pill warn">Կետը հաստատված չէ</span>`}${adm?(g.login?`<span class="pill ok plain">Մուտք՝ ${esc(g.login)}</span>`:`<span class="pill plain">Առանց մուտքի</span>`):""}</div></div></div>
+  <div class="row">${g.active?`<a class="btn" href="/catalog/${g.id}" target="_blank" rel="noopener">${ICO.ext}Դիտել կայքում</a>`:""}${adm?`<button class="btn" id="togG" title="${g.active?"Թաքցնել վարորդներից (chat, որոնում, ցանկ). տվյալները մնում են":"Նորից ցույց տալ վարորդներին"}">${g.active?"Անջատել":"Միացնել"}</button><button class="btn danger" id="delG">Ջնջել գարաժը</button>`:""}</div></div>
   <section class="card pad" id="sec-main"><h3>Հիմնական տվյալներ</h3>
   <div class="fields"><label class="lbl">Անվանում<input id="gn" value="${esc(g.name)}" placeholder="Անվանում"></label><label class="lbl">Հասցե<input id="ga" value="${esc(g.address)}" placeholder="Հասցե"></label><label class="lbl">Հեռախոս<input id="gp" type="tel" value="${esc(g.phone)}" placeholder="Հեռախոս"></label></div>
   <div class="row"><button class="btn primary" id="saveG">Պահպանել</button></div></section>
@@ -686,6 +686,7 @@ $("#main").onclick=async e=>{
     }
     else if(t.id==="locClear"){await api("DELETE",`/garages/${gsel}/location`);await refresh();render();toast("Կետը հանվեց")}
     else if(t.id==="saveG"){await api("PUT","/garages/"+gsel,{name:$("#gn").value.trim()||"Անանուն",address:$("#ga").value,phone:$("#gp").value});await refresh();render();toast("Պահպանվեց")}
+    else if(t.id==="togG"){const on=!D.garages.find(x=>x.id===gsel)?.active;await api("PUT","/garages/"+gsel+"/active",{active:on});await refresh();render();toast(on?"Գարաժը միացվեց":"Գարաժը անջատվեց. վարորդները այն չեն տեսնում")}
     else if(t.id==="delG"){if(armed(t,"Ջնջել գարաժը")){await api("DELETE","/garages/"+gsel);gsel=null;await refresh();render();toast("Գարաժը ջնջվեց")}}
     else if(t.id==="saveH"){
       const days=[];for(let i=0;i<7;i++)if(document.querySelector(`[data-ho="${i}"]`).checked)days.push({weekday:i,open:document.querySelector(`[data-hf="${i}"]`).value,close:document.querySelector(`[data-ht="${i}"]`).value});

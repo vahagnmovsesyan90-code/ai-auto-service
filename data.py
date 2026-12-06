@@ -36,3 +36,4 @@ class Garage:
     hours: dict[int, tuple[time, time]] = field(default_factory=dict)
     # service_id -> GarageService
     services: dict[int, GarageService] = field(default_factory=dict)
+    active: bool = True        # False՝ անջատված է. վարորդները չեն տեսնում (chat, որոնում, ցանկ), տվյալները մնում են

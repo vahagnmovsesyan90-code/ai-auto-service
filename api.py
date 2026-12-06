@@ -391,6 +391,8 @@ class RequestIn(BaseModel):
 def create_request(body: RequestIn, request: Request):
     """Վարորդը թողնում է հայտ. ադմինը տեսնում է այն պանելում։"""
     rate_limit(request_limiter, request)
+    if body.garage_id is not None and get_garage(body.garage_id) is None:   # չկա կամ անջատված է
+        raise HTTPException(400, "Գարաժը կամ ծառայությունը գոյություն չունի")
     rid = queries.create_request(body.name.strip(), body.phone.strip(),
                                  body.garage_id, body.service_id, body.message.strip())
     if rid is None:

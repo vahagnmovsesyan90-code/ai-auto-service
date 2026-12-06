@@ -679,6 +679,32 @@ with db.connect() as cn:
 assert c.post("/admin/services", headers=H, json={"name": "Փայլ", "sample_question": "x" * 151}).status_code == 422
 print("Հաճախ հարցվող հարցերի թեստերն անցան ✓")
 
+# ---- Գարաժի անջատում. վարորդները չեն տեսնում, տվյալները մնում են ----
+auth.login_limiter.hits.clear(); auth.request_limiter.limit = 1000; auth.request_limiter.hits.clear(); auth.chat_limiter.hits.clear()
+H = {"Authorization": "Bearer " + c.post("/admin/login", json={"password": "test-pass"}).json()["token"]}
+off = c.post("/admin/garages", headers=H, json={"name": "Անջատվող գարաժ", "address": "Թաքուն 1", "phone": "+374 10 555555"}).json()["id"]
+osid = c.post("/admin/services", headers=H, json={"name": "Ապակիների մգեցում", "category": "Դետեյլինգ", "keywords": ["մգեցում"]}).json()["id"]
+assert c.put(f"/admin/garages/{off}/services/{osid}", headers=H, json={"price": 20000, "duration_min": 60}).status_code == 200
+names = lambda path: [g["name"] for g in c.get(path).json()]
+assert "Անջատվող գարաժ" in names("/garages") and c.get(f"/services/{osid}/garages").json()[0]["garage"]["id"] == off
+assert c.put(f"/admin/garages/{off}/active", json={"active": False}).status_code == 401            # առանց մուտքի՝ ոչ
+assert c.put(f"/admin/garages/{off}/active", headers=H, json={"active": False}).status_code == 200
+assert "Անջատվող գարաժ" not in names("/garages") and c.get(f"/services/{osid}/garages").json() == []   # ցանկ և ծառայությամբ որոնում
+assert c.get(f"/garages/{off}").status_code == 404 and c.get(f"/catalog/{off}").status_code == 404     # API և գարաժի էջ
+assert c.get(f"/garages/{off}/services").status_code == 404 and c.get(f"/garages/{off}/reviews").status_code == 404
+assert all(i["id"] != off for i in c.get("/api/catalog", params={"q": "Անջատվող"}).json()["items"])    # «Գարաժներ» էջի որոնում
+assert c.get("/api/catalog", params={"q": "Անջատվող"}).json()["total"] == 0
+assert c.post("/chat", json={"messages": [{"role": "user", "content": "մգեցում"}]}).json()["cards"] == []   # chat-ը չի առաջարկում
+assert "error" in json.loads(chat.run_tool("garage_info", {"garage_id": off}))
+assert c.post("/requests", json={"name": "Վարորդ", "phone": "+374 99 000000", "garage_id": off}).status_code == 400   # հայտ չի ընդունվում
+adm_g = next(g for g in c.get("/admin/data", headers=H).json()["garages"] if g["id"] == off)
+assert adm_g["active"] is False and adm_g["services"][0]["price"] == 20000                            # ադմինը տեսնում է, գները մնացել են
+assert c.put(f"/admin/garages/{off}/active", headers=H, json={"active": True}).status_code == 200
+assert "Անջատվող գարաժ" in names("/garages") and c.get(f"/services/{osid}/garages").json()[0]["price"] == 20000   # միացնելուց հետո նորից երևում է
+assert c.put("/admin/garages/99999/active", headers=H, json={"active": False}).status_code == 404
+c.delete(f"/admin/garages/{off}", headers=H); c.delete(f"/admin/services/{osid}", headers=H)
+print("Գարաժի անջատման թեստերն անցան ✓")
+
 # =====================================================================
 # Հին SQLite բազայից տվյալների ներմուծում (python db.py import-sqlite)
 # =====================================================================

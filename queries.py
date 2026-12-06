@@ -12,14 +12,15 @@ def all_services() -> list[Service]:
                     tuple(k for k in r["keywords"].split(",") if k), r["sample_question"] or "") for r in rows]
 
 
-def all_garages() -> list[Garage]:
+def all_garages(include_inactive: bool = False) -> list[Garage]:
+    """Լռելյայն՝ միայն ակտիվ գարաժները (այն, ինչ տեսնում է վարորդը)։ Ադմին պանելը կանչում է include_inactive=True-ով։"""
     with connect() as c:
-        garages = c.execute("SELECT * FROM garages ORDER BY id").fetchall()
+        garages = c.execute("SELECT * FROM garages" + ("" if include_inactive else " WHERE active") + " ORDER BY id").fetchall()
         hours = c.execute("SELECT * FROM working_hours").fetchall()
         offers = c.execute("SELECT * FROM garage_services").fetchall()
     result = []
     for r in garages:
-        g = Garage(r["id"], r["name"], r["address"], r["phone"], r["lat"], r["lng"])
+        g = Garage(r["id"], r["name"], r["address"], r["phone"], r["lat"], r["lng"], active=r["active"])
         for h in hours:
             if h["garage_id"] == g.id:
                 g.hours[h["weekday"]] = (time.fromisoformat(h["open_time"]),
@@ -35,10 +36,10 @@ def catalog_page(q: str, service_ids: list[int], offset: int, limit: int) -> tup
     """Գարաժների էջ՝ էջավորումը սերվերում (հազարավոր գարաժների համար)։ Գարաժը համընկնում է, եթե անունը կամ հասցեն
     պարունակում է տեքստը, կամ առաջարկում է service_ids-ից որևէ ծառայություն (դրանք AI-ն է որոշել տեքստից)։"""
     like = f"%{q.strip()}%"
-    where, args = "", ()
+    where, args = "WHERE g.active", ()
     if q.strip():
-        where = """WHERE g.name ILIKE %s OR g.address ILIKE %s
-                   OR EXISTS (SELECT 1 FROM garage_services gs WHERE gs.garage_id = g.id AND gs.service_id = ANY(%s))"""
+        where = """WHERE g.active AND (g.name ILIKE %s OR g.address ILIKE %s
+                   OR EXISTS (SELECT 1 FROM garage_services gs WHERE gs.garage_id = g.id AND gs.service_id = ANY(%s)))"""
         args = (like, like, list(service_ids))
     with connect() as c:
         total = c.execute(f"SELECT COUNT(*) AS n FROM garages g {where}", args).fetchone()["n"]
@@ -72,8 +73,8 @@ def get_service(service_id: int) -> Service | None:
     return next((s for s in all_services() if s.id == service_id), None)
 
 
-def get_garage(garage_id: int) -> Garage | None:
-    return next((g for g in all_garages() if g.id == garage_id), None)
+def get_garage(garage_id: int, include_inactive: bool = False) -> Garage | None:
+    return next((g for g in all_garages(include_inactive) if g.id == garage_id), None)
 
 
 def find_services(text: str) -> list[Service]:
@@ -146,6 +147,12 @@ def update_garage(garage_id: int, name: str, address: str, phone: str) -> bool:
 def set_garage_location(garage_id: int, lat: float | None, lng: float | None) -> bool:
     with connect() as c:
         return c.execute("UPDATE garages SET lat=%s, lng=%s WHERE id=%s", (lat, lng, garage_id)).rowcount == 1
+
+
+def set_garage_active(garage_id: int, active: bool) -> bool:
+    """Անջատված գարաժը վարորդներին չի երևում, բայց գները, ժամերը, հայտերը և կարծիքները մնում են։"""
+    with connect() as c:
+        return c.execute("UPDATE garages SET active=%s WHERE id=%s", (active, garage_id)).rowcount == 1
 
 
 def delete_garage(garage_id: int) -> bool:
