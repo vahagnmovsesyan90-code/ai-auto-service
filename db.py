@@ -101,6 +101,7 @@ CREATE TABLE IF NOT EXISTS garage_services (
     service_id INTEGER NOT NULL REFERENCES services(id) ON DELETE CASCADE,
     price INTEGER NOT NULL CHECK (price >= 0),  -- դրամ
     duration_min INTEGER NOT NULL CHECK (duration_min > 0),
+    enabled BOOLEAN NOT NULL DEFAULT TRUE,      -- տողը = ադմինը կցել է. enabled = գարաժը միացրել է (վարորդները տեսնում են)
     PRIMARY KEY (garage_id, service_id)
 );
 CREATE TABLE IF NOT EXISTS working_hours (      -- միայն բաց օրերը
@@ -146,6 +147,7 @@ def _migrate(conn: psycopg.Connection) -> None:
                        ("lat", "DOUBLE PRECISION"), ("lng", "DOUBLE PRECISION")):
         conn.execute(f"ALTER TABLE garages ADD COLUMN IF NOT EXISTS {name} {decl}")
     conn.execute("ALTER TABLE garages ADD COLUMN IF NOT EXISTS active BOOLEAN NOT NULL DEFAULT TRUE")
+    conn.execute("ALTER TABLE garage_services ADD COLUMN IF NOT EXISTS enabled BOOLEAN NOT NULL DEFAULT TRUE")
     conn.execute("ALTER TABLE requests ADD COLUMN IF NOT EXISTS review_token TEXT")
     conn.execute("ALTER TABLE services ADD COLUMN IF NOT EXISTS sample_question TEXT NOT NULL DEFAULT ''")
 

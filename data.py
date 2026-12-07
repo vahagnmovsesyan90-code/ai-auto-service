@@ -22,6 +22,7 @@ class GarageService:
     service_id: int
     price: int          # դրամ
     duration_min: int   # րոպե
+    enabled: bool = True   # ադմինը կցում է ծառայությունը գարաժին, գարաժը միացնում/անջատում է. անջատվածը վարորդներին չի երևում
 
 
 @dataclass

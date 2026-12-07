@@ -160,7 +160,7 @@ try:
         expect(a.locator("#toast")).to_contain_text("հանվեց")
         assert all(o["garage"]["id"] != 1 for o in api("/services/3/garages"))
         a.locator("[data-on='3']").check(); a.locator("[data-price='3']").fill("6500"); a.locator("[data-price='3']").press("Tab")
-        expect(a.locator("#toast")).to_contain_text("Գինը պահպանվեց")
+        expect(a.locator("#toast")).to_contain_text("կցվեց")
         assert next(o for o in api("/services/3/garages") if o["garage"]["id"] == 1)["price"] == 6500
         print("Գներ (փոփոխել, հանել, վերադարձնել) ✓")
 

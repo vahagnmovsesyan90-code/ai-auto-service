@@ -133,7 +133,7 @@ input:focus,select:focus{outline:none;border-color:var(--acc);box-shadow:0 0 0 3
 #login input{height:46px;border-radius:12px;padding:0 14px;font-size:15px}
 select{cursor:pointer;appearance:none;-webkit-appearance:none;padding-right:34px;background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%235B6660' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'><path d='m6 9 6 6 6-6'/></svg>");background-repeat:no-repeat;background-position:right 12px center;background-size:16px 16px}
 input[type=number]{width:88px;height:36px;padding:0 10px;border-radius:8px;font-variant-numeric:tabular-nums}
-input[type=time]{width:auto;height:36px;padding:0 10px;border-radius:8px}
+input.t24{width:74px;height:36px;padding:0 10px;border-radius:8px;text-align:center;font-variant-numeric:tabular-nums}input.t24.bad{border-color:var(--bad);background:var(--badbg)}
 input[type=month]{width:auto;height:40px;font-weight:600;border:0;border-left:1px solid var(--line2);border-right:1px solid var(--line2);border-radius:0;background:transparent}
 input[type=month]:focus{box-shadow:none}
 input[type=checkbox]{width:18px;height:18px;accent-color:var(--acc);cursor:pointer;padding:0;height:18px}
@@ -467,6 +467,9 @@ function reviewsView(){
 }
 // ---- Գարաժներ. ցանկ (A-Garages) և խմբագրում (A-GarageEdit) ----
 const WD=["Mon","Tue","Wed","Thu","Fri","Sat","Sun"];
+// 24-ժամյա ժամ. «9», «930», «9:30», «9.30», «09 30» -> «09:00» / «09:30». Սխալի դեպքում՝ null
+function t24(v){const m=String(v).trim().match(/^(\d{1,2})(?:\s*[:.\-\s]\s*(\d{1,2}))?$/)||String(v).trim().match(/^(\d{1,2})(\d{2})$/);if(!m)return null;
+  const h=+m[1],mi=+(m[2]||0);return h>23||mi>59?null:String(h).padStart(2,"0")+":"+String(mi).padStart(2,"0")}
 function yerevanNow(){const d=new Date();const wd=WD.indexOf(d.toLocaleDateString("en-US",{timeZone:"Asia/Yerevan",weekday:"short"}));const t=d.toLocaleTimeString("en-GB",{timeZone:"Asia/Yerevan",hour:"2-digit",minute:"2-digit",hour12:false}).slice(0,5);return {wd,t}}
 function openNow(g){const {wd,t}=yerevanNow();const w=g.hours.find(x=>x.weekday===wd);return !!w&&w.open<=t&&t<w.close}
 const thisMonth=()=>new Date().toLocaleDateString("sv-SE",{timeZone:"Asia/Yerevan"}).slice(0,7);
@@ -544,13 +547,16 @@ function garageEdit(g,adm){
   ${tgBox("garage",g.telegram_linked)}
   </div></div>
   <div class="grid2 wide">
-  <section class="card" id="sec-services"><div class="ch"><h3>Ծառայություններ և գներ</h3><label class="search sm">${ICO.search}<span class="sr-only">Որոնել ծառայություն</span><input id="ss" type="search" placeholder="Որոնել կատալոգում" autocomplete="off"></label></div><div class="tbl gtbl"><table><thead><tr><th class="chk">Առաջարկվում է</th><th>Ծառայություն</th><th>Գին (֏)</th><th>Տևող. (ր)</th></tr></thead><tbody>
-  ${D.services.map(s=>{const o=g.services.find(x=>x.service_id===s.id);return `<tr class="${o?"":"dim"}" data-sq="${esc((s.name+" "+s.category).toLowerCase())}"><td><input type="checkbox" data-on="${s.id}" ${o?"checked":""} aria-label="Առաջարկվում է"></td><td><span class="two"><strong>${esc(s.name)}</strong><small>${o?esc(s.category):"Անջատված"}</small></span></td>
+  <section class="card" id="sec-services"><div class="ch"><h3>Ծառայություններ և գներ</h3><label class="search sm">${ICO.search}<span class="sr-only">Որոնել ծառայություն</span><input id="ss" type="search" placeholder="${adm?"Որոնել կատալոգում":"Որոնել ծառայություն"}" autocomplete="off"></label></div>
+  ${(adm?D.services.length:nSvc)?`<div class="tbl gtbl"><table><thead><tr>${adm?`<th class="chk">Կցված է</th>`:""}<th>Ծառայություն</th><th>Գին (֏)</th><th>Տևող. (ր)</th><th class="chk">Միացված է</th></tr></thead><tbody>
+  ${D.services.filter(s=>adm||g.services.some(x=>x.service_id===s.id)).map(s=>{const o=g.services.find(x=>x.service_id===s.id),off=o&&!o.enabled;return `<tr class="${o&&!off?"":"dim"}" data-sq="${esc((s.name+" "+s.category).toLowerCase())}">${adm?`<td><input type="checkbox" data-on="${s.id}" ${o?"checked":""} aria-label="Կցված է գարաժին"></td>`:""}<td><span class="two"><strong>${esc(s.name)}</strong><small>${o?esc(s.category)+(off?" · անջատված է":""):"Կցված չէ"}</small></span></td>
   <td><input type="number" min="0" step="500" data-price="${s.id}" value="${o?o.price:""}" ${o?"":'disabled placeholder="—"'} aria-label="Գին"></td>
-  <td><input type="number" min="5" step="5" data-dur="${s.id}" value="${o?o.duration_min:60}" ${o?"":"disabled"} aria-label="Տևողություն" style="width:64px"></td></tr>`}).join("")}</tbody></table></div>
-  <div class="cf"><p>Գինը պահպանվում է ավտոմատ՝ դաշտից դուրս գալիս։</p><span>${nSvc} / ${D.services.length} միացված</span></div></section>
+  <td><input type="number" min="5" step="5" data-dur="${s.id}" value="${o?o.duration_min:60}" ${o?"":"disabled"} aria-label="Տևողություն" style="width:64px"></td>
+  <td>${o?`<input type="checkbox" data-en="${s.id}" ${o.enabled?"checked":""} aria-label="Միացված է (վարորդները տեսնում են)">`:""}</td></tr>`}).join("")}</tbody></table></div>
+  <div class="cf"><p>${adm?"Նշեք «Կցված է» և գրեք գինը՝ ծառայությունը գարաժին կցելու համար։ Գարաժը ինքն է միացնում կամ անջատում կցվածները։":"Միացրեք կամ անջատեք ծառայությունը. անջատվածը վարորդները չեն տեսնում։ Գինը պահպանվում է դաշտից դուրս գալիս։"}</p><span>${adm?`${nSvc} / ${D.services.length} կցված · `:""}${g.services.filter(x=>x.enabled).length} / ${nSvc} միացված</span></div>`
+  :`<div class="emptybox"><b>${adm?"Կատալոգը դատարկ է":"Ծառայություններ դեռ կցված չեն"}</b><span>${adm?"Նախ ավելացրեք ծառայություն «Կատալոգ» բաժնում։":"Ծառայությունները ձեր գարաժին կցում է գլխավոր ադմինը. հետո այստեղ կկարողանաք միացնել կամ անջատել դրանք և դնել գինը։"}</span></div>`}</section>
   <section class="card" id="sec-hours"><div class="ch"><h3>Աշխատանքային ժամեր</h3><button class="btn primary sm" id="saveH" style="font-size:13px">Պահպանել ժամերը</button></div><div class="tbl gtbl"><table><thead><tr><th>Օր</th><th class="chk">Բաց է</th><th>Բացում</th><th>Փակում</th></tr></thead><tbody>
-  ${DAYS.map((n,i)=>{const w=g.hours.find(x=>x.weekday===i);return `<tr class="${w?"":"dim"} ${i===today?"today":""}"><td><strong>${n}</strong></td><td><input type="checkbox" data-ho="${i}" ${w?"checked":""} aria-label="Բաց է"></td><td><input type="time" data-hf="${i}" value="${w?w.open:"09:00"}" ${w?"":"disabled"} aria-label="Բացում"></td><td><input type="time" data-ht="${i}" value="${w?w.close:"18:00"}" ${w?"":"disabled"} aria-label="Փակում"></td></tr>`}).join("")}</tbody></table></div></section>
+  ${DAYS.map((n,i)=>{const w=g.hours.find(x=>x.weekday===i);return `<tr class="${w?"":"dim"} ${i===today?"today":""}"><td><strong>${n}</strong></td><td><input type="checkbox" data-ho="${i}" ${w?"checked":""} aria-label="Բաց է"></td><td><input type="text" class="t24" inputmode="numeric" maxlength="5" placeholder="09:00" autocomplete="off" data-hf="${i}" value="${w?w.open:"09:00"}" ${w?"":"disabled"} aria-label="Բացում (24-ժամյա, ԺԺ:ՐՐ)"></td><td><input type="text" class="t24" inputmode="numeric" maxlength="5" placeholder="18:00" autocomplete="off" data-ht="${i}" value="${w?w.close:"18:00"}" ${w?"":"disabled"} aria-label="Փակում (24-ժամյա, ԺԺ:ՐՐ)"></td></tr>`}).join("")}</tbody></table></div></section>
   </div>`;
   return h;
 }
@@ -689,7 +695,13 @@ $("#main").onclick=async e=>{
     else if(t.id==="togG"){const on=!D.garages.find(x=>x.id===gsel)?.active;await api("PUT","/garages/"+gsel+"/active",{active:on});await refresh();render();toast(on?"Գարաժը միացվեց":"Գարաժը անջատվեց. վարորդները այն չեն տեսնում")}
     else if(t.id==="delG"){if(armed(t,"Ջնջել գարաժը")){await api("DELETE","/garages/"+gsel);gsel=null;await refresh();render();toast("Գարաժը ջնջվեց")}}
     else if(t.id==="saveH"){
-      const days=[];for(let i=0;i<7;i++)if(document.querySelector(`[data-ho="${i}"]`).checked)days.push({weekday:i,open:document.querySelector(`[data-hf="${i}"]`).value,close:document.querySelector(`[data-ht="${i}"]`).value});
+      const days=[];for(let i=0;i<7;i++)if(document.querySelector(`[data-ho="${i}"]`).checked){
+        const fi=document.querySelector(`[data-hf="${i}"]`),ti=document.querySelector(`[data-ht="${i}"]`),o=t24(fi.value),c=t24(ti.value);
+        fi.classList.toggle("bad",!o);ti.classList.toggle("bad",!c||(!!o&&c<=o));
+        if(!o){fi.focus();toast("Գրեք ժամը 24-ժամյա ձևով, օր.՝ 09:00");return}
+        if(!c){ti.focus();toast("Գրեք ժամը 24-ժամյա ձևով, օր.՝ 18:00");return}
+        if(c<=o){ti.focus();toast("Բացման ժամը պետք է փակումից շուտ լինի");return}
+        fi.value=o;ti.value=c;days.push({weekday:i,open:o,close:c})}
       await api("PUT",`/garages/${gsel}/hours`,{days});await refresh();toast("Ժամերը պահպանվեցին")}
     else if(t.id==="addC"){const n=$("#cn").value.trim();if(!n){$("#cn").focus();return}await api("POST","/services",{name:n,category:$("#cc").value.trim()||"Այլ",keywords:kw($("#ck").value),sample_question:$("#cq").value.trim()});await refresh();render();toast("Ծառայությունը ավելացվեց")}
     else if(d.savs){const tr=t.closest("tr");await api("PUT","/services/"+d.savs,{name:tr.querySelector('[data-f=n]').value.trim(),category:tr.querySelector('[data-f=c]').value.trim()||"Այլ",keywords:kw(tr.querySelector('[data-f=k]').value),sample_question:tr.querySelector('[data-f=q]').value.trim()});await refresh();toast("Պահպանվեց")}
@@ -714,12 +726,16 @@ $("#main").onchange=async e=>{
     if(d.on){
       const p=document.querySelector(`[data-price="${d.on}"]`),u=document.querySelector(`[data-dur="${d.on}"]`),tr=t.closest("tr");
       if(t.checked){p.disabled=u.disabled=false;tr.classList.remove("dim");p.focus();toast("Մուտքագրեք գինը")}
-      else{await api("DELETE",`/garages/${g.id}/services/${d.on}`);p.value="";p.disabled=u.disabled=true;tr.classList.add("dim");await refresh();toast("Ծառայությունը հանվեց")}
+      else{await api("DELETE",`/garages/${g.id}/services/${d.on}`);p.value="";p.disabled=u.disabled=true;tr.classList.add("dim");await refresh();render();toast("Ծառայությունը հանվեց գարաժից")}
     }else if(d.price||d.dur){
       const sid=d.price||d.dur,p=document.querySelector(`[data-price="${sid}"]`),u=document.querySelector(`[data-dur="${sid}"]`);
       if(p.value==="")return;
-      await api("PUT",`/garages/${g.id}/services/${sid}`,{price:+p.value,duration_min:+u.value||60});await refresh();toast("Գինը պահպանվեց");
-    }else if(d.ho!==undefined){const tr=t.closest("tr");tr.classList.toggle("dim",!t.checked);tr.querySelectorAll("input[type=time]").forEach(i=>i.disabled=!t.checked)}
+      const isNew=!document.querySelector(`[data-en="${sid}"]`);
+      await api("PUT",`/garages/${g.id}/services/${sid}`,{price:+p.value,duration_min:+u.value||60});await refresh();if(isNew)render();toast(isNew?"Ծառայությունը կցվեց գարաժին":"Գինը պահպանվեց");
+    }else if(d.en){
+      await api("PUT",`/garages/${g.id}/services/${d.en}/enabled`,{enabled:t.checked});const on=t.checked;await refresh();render();toast(on?"Ծառայությունը միացվեց":"Ծառայությունը անջատվեց. վարորդները այն չեն տեսնում");
+    }else if(d.ho!==undefined){const tr=t.closest("tr");tr.classList.toggle("dim",!t.checked);tr.querySelectorAll("input.t24").forEach(i=>i.disabled=!t.checked)}
+    else if(d.hf!==undefined||d.ht!==undefined){const v=t24(t.value);t.classList.toggle("bad",!v);if(v)t.value=v}
   }catch(err){}
 };
 let pollT;

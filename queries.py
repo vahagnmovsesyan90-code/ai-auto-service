@@ -13,11 +13,12 @@ def all_services() -> list[Service]:
 
 
 def all_garages(include_inactive: bool = False) -> list[Garage]:
-    """Լռելյայն՝ միայն ակտիվ գարաժները (այն, ինչ տեսնում է վարորդը)։ Ադմին պանելը կանչում է include_inactive=True-ով։"""
+    """Լռելյայն՝ միայն ակտիվ գարաժները և նրանց միացված ծառայությունները (այն, ինչ տեսնում է վարորդը)։
+    Ադմին պանելը կանչում է include_inactive=True-ով. այդ դեպքում գալիս են նաև անջատված գարաժները և կցված, բայց անջատված ծառայությունները։"""
     with connect() as c:
         garages = c.execute("SELECT * FROM garages" + ("" if include_inactive else " WHERE active") + " ORDER BY id").fetchall()
         hours = c.execute("SELECT * FROM working_hours").fetchall()
-        offers = c.execute("SELECT * FROM garage_services").fetchall()
+        offers = c.execute("SELECT * FROM garage_services" + ("" if include_inactive else " WHERE enabled")).fetchall()
     result = []
     for r in garages:
         g = Garage(r["id"], r["name"], r["address"], r["phone"], r["lat"], r["lng"], active=r["active"])
@@ -27,7 +28,7 @@ def all_garages(include_inactive: bool = False) -> list[Garage]:
                                          time.fromisoformat(h["close_time"]))
         for o in offers:
             if o["garage_id"] == g.id:
-                g.services[o["service_id"]] = GarageService(o["service_id"], o["price"], o["duration_min"])
+                g.services[o["service_id"]] = GarageService(o["service_id"], o["price"], o["duration_min"], o["enabled"])
         result.append(g)
     return result
 
@@ -39,12 +40,12 @@ def catalog_page(q: str, service_ids: list[int], offset: int, limit: int) -> tup
     where, args = "WHERE g.active", ()
     if q.strip():
         where = """WHERE g.active AND (g.name ILIKE %s OR g.address ILIKE %s
-                   OR EXISTS (SELECT 1 FROM garage_services gs WHERE gs.garage_id = g.id AND gs.service_id = ANY(%s)))"""
+                   OR EXISTS (SELECT 1 FROM garage_services gs WHERE gs.garage_id = g.id AND gs.enabled AND gs.service_id = ANY(%s)))"""
         args = (like, like, list(service_ids))
     with connect() as c:
         total = c.execute(f"SELECT COUNT(*) AS n FROM garages g {where}", args).fetchone()["n"]
         rows = c.execute(f"""SELECT g.id, g.name, g.address, g.phone,
-                                    (SELECT COUNT(*) FROM garage_services gs WHERE gs.garage_id = g.id) AS services_count
+                                    (SELECT COUNT(*) FROM garage_services gs WHERE gs.garage_id = g.id AND gs.enabled) AS services_count
                              FROM garages g {where} ORDER BY g.name, g.id LIMIT %s OFFSET %s""",
                          args + (limit, offset)).fetchall()
         ids = [r["id"] for r in rows]
@@ -65,7 +66,7 @@ def garage_services(garage_id: int) -> list[dict]:
     with connect() as c:
         rows = c.execute("""SELECT s.id AS service_id, s.name, s.category, gs.price, gs.duration_min
                             FROM garage_services gs JOIN services s ON s.id = gs.service_id
-                            WHERE gs.garage_id = %s ORDER BY s.category, s.name""", (garage_id,)).fetchall()
+                            WHERE gs.garage_id = %s AND gs.enabled ORDER BY s.category, s.name""", (garage_id,)).fetchall()
     return [dict(r) for r in rows]
 
 
@@ -163,13 +164,27 @@ def delete_garage(garage_id: int) -> bool:
 def upsert_garage_service(garage_id: int, service_id: int, price: int, duration_min: int) -> bool:
     try:
         with connect() as c:
-            c.execute("""INSERT INTO garage_services VALUES (%s,%s,%s,%s)
+            c.execute("""INSERT INTO garage_services(garage_id, service_id, price, duration_min) VALUES (%s,%s,%s,%s)
                          ON CONFLICT(garage_id, service_id)
                          DO UPDATE SET price=excluded.price, duration_min=excluded.duration_min""",
                       (garage_id, service_id, price, duration_min))
         return True
     except psycopg.IntegrityError:  # գարաժը կամ ծառայությունը գոյություն չունի
         return False
+
+
+def update_garage_service(garage_id: int, service_id: int, price: int, duration_min: int) -> bool:
+    """Փոխում է արդեն կցված ծառայության գինը և տևողությունը (գարաժի սեփականատերը)։ False, եթե ծառայությունը կցված չէ։"""
+    with connect() as c:
+        return c.execute("UPDATE garage_services SET price=%s, duration_min=%s WHERE garage_id=%s AND service_id=%s",
+                         (price, duration_min, garage_id, service_id)).rowcount == 1
+
+
+def set_garage_service_enabled(garage_id: int, service_id: int, enabled: bool) -> bool:
+    """Գարաժը միացնում/անջատում է ադմինի կցած ծառայությունը։ False, եթե ծառայությունը կցված չէ։"""
+    with connect() as c:
+        return c.execute("UPDATE garage_services SET enabled=%s WHERE garage_id=%s AND service_id=%s",
+                         (enabled, garage_id, service_id)).rowcount == 1
 
 
 def delete_garage_service(garage_id: int, service_id: int) -> bool:

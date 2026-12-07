@@ -48,6 +48,10 @@ class ActiveIn(BaseModel):
     active: bool
 
 
+class EnabledIn(BaseModel):
+    enabled: bool
+
+
 class ServiceIn(BaseModel):
     name: str = Field(min_length=1, max_length=150)
     category: str = Field(default="Այլ", max_length=60)
@@ -128,8 +132,8 @@ def data(user: Identity = Depends(require_user)):
             "active": g.active, "login": accounts[g.id]["login"], "telegram_linked": accounts[g.id]["telegram_linked"],
             "hours": [{"weekday": d, "open": f"{o:%H:%M}", "close": f"{c:%H:%M}"}
                       for d, (o, c) in sorted(g.hours.items())],
-            "services": [{"service_id": gs.service_id, "price": gs.price,
-                          "duration_min": gs.duration_min} for gs in g.services.values()],
+            "services": [{"service_id": gs.service_id, "price": gs.price, "duration_min": gs.duration_min,
+                          "enabled": gs.enabled} for gs in g.services.values()],
         } for g in garages],
         "requests": q.list_requests(user.garage_id if user.role == "garage" else None),
         "telegram": {"enabled": telegram.enabled(), "bot_username": telegram.BOT_USERNAME,
@@ -196,15 +200,29 @@ def delete_garage(garage_id: int, user: Identity = Depends(require_user)):
 
 @router.put("/garages/{garage_id}/services/{service_id}")
 def put_offer(garage_id: int, service_id: int, body: OfferIn, user: Identity = Depends(require_user)):
+    """Գլխավոր ադմինը կցում է կատալոգի ծառայությունը գարաժին (կամ փոխում գինը)։
+    Գարաժի սեփականատերը կարող է փոխել միայն արդեն կցված ծառայության գինը և տևողությունը։"""
     need_garage(user, garage_id)
-    found(q.upsert_garage_service(garage_id, service_id, body.price, body.duration_min),
-          "Գարաժը կամ ծառայությունը")
+    if user.role == "admin":
+        found(q.upsert_garage_service(garage_id, service_id, body.price, body.duration_min), "Գարաժը կամ ծառայությունը")
+    elif not q.update_garage_service(garage_id, service_id, body.price, body.duration_min):
+        raise HTTPException(403, "Այս ծառայությունը ձեր գարաժին կցված չէ. կցում է գլխավոր ադմինը")
+    return {"ok": True}
+
+
+@router.put("/garages/{garage_id}/services/{service_id}/enabled")
+def enable_offer(garage_id: int, service_id: int, body: EnabledIn, user: Identity = Depends(require_user)):
+    """Գարաժը (կամ ադմինը) միացնում/անջատում է կցված ծառայությունը. անջատվածը վարորդներին չի երևում, գինը մնում է։"""
+    need_garage(user, garage_id)
+    found(q.set_garage_service_enabled(garage_id, service_id, body.enabled), "Կցված ծառայությունը")
     return {"ok": True}
 
 
 @router.delete("/garages/{garage_id}/services/{service_id}")
 def delete_offer(garage_id: int, service_id: int, user: Identity = Depends(require_user)):
+    """Ծառայությունը գարաժից հանում է միայն գլխավոր ադմինը (գարաժը միայն անջատում է)։"""
     need_garage(user, garage_id)
+    need_admin(user)
     found(q.delete_garage_service(garage_id, service_id))
     return {"ok": True}
 

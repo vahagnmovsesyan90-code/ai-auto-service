@@ -705,6 +705,40 @@ assert c.put("/admin/garages/99999/active", headers=H, json={"active": False}).s
 c.delete(f"/admin/garages/{off}", headers=H); c.delete(f"/admin/services/{osid}", headers=H)
 print("Գարաժի անջատման թեստերն անցան ✓")
 
+# ---- Ծառայություններ. ադմինը ավելացնում է կատալոգում և կցում գարաժին, գարաժը միայն միացնում/անջատում է ----
+auth.login_limiter.hits.clear(); auth.chat_limiter.hits.clear()
+ga, gb = (c.post("/admin/garages", headers=H, json={"name": n, "address": "Փորձ 1", "phone": "+374 10 777777"}).json()["id"] for n in ("Ա գարաժ", "Բ գարաժ"))
+c.put(f"/admin/garages/{ga}/account", headers=H, json={"login": "newsvcowner", "password": "owner-pass-1"})
+OH = {"Authorization": "Bearer " + c.post("/admin/login", json={"login": "newsvcowner", "password": "owner-pass-1"}).json()["token"]}
+assert c.post("/admin/services", headers=OH, json={"name": "Սեփականատիրոջ ծառայություն"}).status_code == 403                  # կատալոգ՝ միայն ադմինը
+nsid = c.post("/admin/services", headers=H, json={"name": "Ապակիների մգեցում", "category": "Դետեյլինգ", "keywords": ["մգեցում"]}).json()["id"]
+offers = lambda: [(o["garage"]["id"], o["price"]) for o in c.get(f"/services/{nsid}/garages").json()]
+owner_svc = lambda: next((x for x in c.get("/admin/data", headers=OH).json()["garages"][0]["services"] if x["service_id"] == nsid), None)
+assert c.put(f"/admin/garages/{ga}/services/{nsid}", headers=OH, json={"price": 25000, "duration_min": 90}).status_code == 403  # սեփականատերը ինքը չի կցում
+assert c.put(f"/admin/garages/{ga}/services/{nsid}/enabled", headers=OH, json={"enabled": True}).status_code == 404            # կցված չէ՝ միացնելու բան չկա
+assert offers() == [] and owner_svc() is None
+assert c.put(f"/admin/garages/{ga}/services/{nsid}", headers=H, json={"price": 25000, "duration_min": 90}).status_code == 200   # ադմինը կցում է
+assert offers() == [(ga, 25000)] and owner_svc() == {"service_id": nsid, "price": 25000, "duration_min": 90, "enabled": True}
+assert c.put(f"/admin/garages/{ga}/services/{nsid}/enabled", json={"enabled": False}).status_code == 401
+assert c.put(f"/admin/garages/{ga}/services/{nsid}/enabled", headers=OH, json={"enabled": False}).status_code == 200           # գարաժը անջատում է
+assert offers() == [] and owner_svc()["enabled"] is False and owner_svc()["price"] == 25000                                  # վարորդները չեն տեսնում, գինը մնում է
+assert all(x["service_id"] != nsid for x in c.get(f"/garages/{ga}/services").json())                                         # գարաժի էջում չկա
+assert c.get("/api/catalog", params={"q": "Ա գարաժ"}).json()["items"][0]["services_count"] == 0
+assert c.post("/chat", json={"messages": [{"role": "user", "content": "մգեցում"}]}).json()["cards"] == []                     # chat-ը չի առաջարկում
+assert c.put(f"/admin/garages/{ga}/services/{nsid}", headers=OH, json={"price": 27000, "duration_min": 60}).status_code == 200  # կցվածի գինը գարաժը փոխում է
+assert offers() == [] and owner_svc() == {"service_id": nsid, "price": 27000, "duration_min": 60, "enabled": False}           # գնի փոփոխությունը չի միացնում
+assert c.put(f"/admin/garages/{ga}/services/{nsid}/enabled", headers=OH, json={"enabled": True}).status_code == 200            # նորից միացնում է
+assert offers() == [(ga, 27000)] and c.get("/api/catalog", params={"q": "Ա գարաժ"}).json()["items"][0]["services_count"] == 1
+assert c.put(f"/admin/garages/{gb}/services/{nsid}/enabled", headers=OH, json={"enabled": True}).status_code == 403            # ուրիշի գարաժում՝ ոչ
+assert c.delete(f"/admin/garages/{ga}/services/{nsid}", headers=OH).status_code == 403 and offers() == [(ga, 27000)]          # գարաժը չի հանում կցումը
+assert c.put(f"/admin/garages/{ga}/services/{nsid}/enabled", headers=H, json={"enabled": False}).status_code == 200            # ադմինն էլ կարող է անջատել
+assert c.put(f"/admin/garages/{ga}/services/{nsid}", headers=H, json={"price": 28000, "duration_min": 60}).status_code == 200  # ադմինի գնի փոփոխությունը վիճակը չի փոխում
+assert offers() == [] and owner_svc()["enabled"] is False
+assert c.delete(f"/admin/garages/{ga}/services/{nsid}", headers=H).status_code == 200 and owner_svc() is None                # ադմինը հանում է կցումը
+assert c.put(f"/admin/garages/{ga}/services/{nsid}/enabled", headers=H, json={"enabled": True}).status_code == 404
+c.delete(f"/admin/garages/{ga}", headers=H); c.delete(f"/admin/garages/{gb}", headers=H); c.delete(f"/admin/services/{nsid}", headers=H)
+print("Ծառայության կցման և միացման/անջատման թեստերն անցան ✓")
+
 # =====================================================================
 # Հին SQLite բազայից տվյալների ներմուծում (python db.py import-sqlite)
 # =====================================================================
